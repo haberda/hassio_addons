@@ -1,6 +1,6 @@
 name: Signal Messenger
 url: https://github.com/haberda/signal-addon
-version: 0.101.0
+version: 0.102.0
 slug: signal_messenger
 arch:
 - aarch64
@@ -17,11 +17,13 @@ ports_description:
 options:
   mode: normal
   WEBUI_ENABLED: true
-  AUTO_RECEIVE: true
+  AUTO_RECEIVE: false
+  AUTO_RECEIVE_SCHEDULE: 0 22 * * *
   SIGNAL_CLI_CMD_TIMEOUT: 60
   DEFAULT_SIGNAL_TEXT_MODE: normal
   LOG_LEVEL: info
   JSON_RPC_TRUST_NEW_IDENTITIES: on-first-use
+  JSON_RPC_RECEIVE_MODE: on-start
   JSON_RPC_IGNORE_ATTACHMENTS: false
   JSON_RPC_IGNORE_STORIES: false
   JSON_RPC_IGNORE_AVATARS: false
@@ -32,14 +34,21 @@ schema:
   mode: list(normal|native|json-rpc|json-rpc-native)
   WEBUI_ENABLED: bool
   AUTO_RECEIVE: bool
+  AUTO_RECEIVE_SCHEDULE: match(^\S+( \S+){4}$)
   SIGNAL_CLI_CMD_TIMEOUT: int
   DEFAULT_SIGNAL_TEXT_MODE: list(normal|styled)
   LOG_LEVEL: list(debug|info|warn|error)
   JSON_RPC_TRUST_NEW_IDENTITIES: list(on-first-use|always|never)
+  JSON_RPC_RECEIVE_MODE: list(on-start|manual)
   JSON_RPC_IGNORE_ATTACHMENTS: bool
   JSON_RPC_IGNORE_STORIES: bool
   JSON_RPC_IGNORE_AVATARS: bool
   JSON_RPC_IGNORE_STICKERS: bool
+  RECEIVE_WEBHOOK_URL: url?
+backup_exclude:
+- '*/attachments/*'
+- '*/avatars/*'
+- '*/stickers/*'
 environment:
   SIGNAL_CLI_CONFIG_DIR: /config
 image: ghcr.io/haberda/signal_messenger/{arch}

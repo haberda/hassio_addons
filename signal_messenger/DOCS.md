@@ -13,7 +13,7 @@ This add-on provides the Signal REST API backend for sending and receiving messa
 
 Select **Open Web UI** on the add-on's page in Home Assistant. The interface is served only through Home Assistant ingress: port 8099 is not published, and the UI accepts connections only from the ingress gateway. No separate UI password, browser extension, or external website is required. Dark mode is the default; the theme switch supports light mode and saves only that preference in your browser.
 
-The `WEBUI_ENABLED` option controls whether the management interface starts. It defaults to `true`. Set it to `false` if you do not want the web UI; the Signal REST API continues to run for other clients, but **Open Web UI** will be unavailable after the add-on restarts.
+The `WEBUI_ENABLED` option controls whether the management interface starts. It defaults to `true`. Set it to `false` if you do not want the web UI. After the add-on restarts, the Signal REST API keeps running for other clients. Home Assistant still shows **Open Web UI**, because ingress can't be switched off at runtime, but the page only says the UI is disabled. It makes no backend requests.
 
 The rootless runtime reads Supervisor's protected `/data/options.json` during s6 initialization. The API, JSON-RPC helper, and web UI then run as the upstream `signal-api` UID/GID 1000, with persisted Signal state stored in `/config`.
 
@@ -25,7 +25,7 @@ The rootless runtime reads Supervisor's protected `/data/options.json` during s6
 4. Open **Groups** to create a group or select an existing one. Review members, administrators, pending invitations/requests, and the invite link. Update the name, description, avatar, message timer, link policy, or permissions; add/remove members and administrators; accept your own pending invitation; or leave/block the group. Refresh after mutations to see the current state. Leaving does not delete the group for everyone.
 5. Use **Contacts**, **Account & devices**, and **Identity & security** for contact names/timers, profiles, phone-number privacy, usernames, linked devices, registration PINs, verified safety numbers, and rate-limit challenges. Primary-account operations may be unavailable when the backend is linked to a phone.
 
-Advanced onboarding supports SMS/voice registration with optional CAPTCHA and PIN handling. Registration is not the same as linking a phone: it makes the backend a primary device and may replace an existing registration. CAPTCHA must be completed externally; paste the resulting token into the form. Message tools also support reactions, remote deletion, and creating/closing polls.
+Advanced onboarding supports SMS/voice registration with optional CAPTCHA and PIN handling. Registration is not the same as linking a phone: it makes the backend a primary device and may replace an existing registration. Signal usually requires a CAPTCHA. The form links to [Signal's CAPTCHA page](https://signalcaptchas.org/registration/generate.html): solve it on a device that uses the same internet connection as Home Assistant, right-click **Open Signal**, copy the link address, and paste it into the form. The token expires after a few minutes. Message tools also support reactions, remote deletion, and creating/closing polls.
 
 Every mutation requires review and confirmation. Failed or timed-out requests are never automatically retried because the operation may already have succeeded. Check Signal or refresh backend state before repeating one. Sensitive values and messages are not saved in browser storage or UI request logs. Upstream logging is separate; avoid debug logging when handling sensitive data.
 
@@ -33,12 +33,12 @@ Every mutation requires review and confirmation. Failed or timed-out requests ar
 
 The UI manages Signal state through `http://127.0.0.1:8080`; it does not launch another `signal-cli` process, edit Home Assistant integration settings, or change add-on configuration. The existing REST API port remains separate for integration clients and is not protected by ingress authentication. The UI does not poll or subscribe to incoming messages, so it cannot consume messages intended for the integration.
 
-- Profile updates in upstream 0.101 remove the existing avatar if no image is supplied. The UI requires either an avatar upload or explicit approval to remove it.
-- Upstream 0.101 omits a zero group-expiration value from its JSON-RPC update payload. The UI blocks that ambiguous operation in JSON-RPC modes: disable the timer using your phone or temporarily use normal/native mode instead.
-- Current values for some settings are not available from the REST API. Optional fields left blank preserve upstream settings rather than assuming defaults.
+- Upstream profile updates remove the existing avatar if no image is supplied. The UI requires either an avatar upload or explicit approval to remove it.
+- Upstream omits a zero group-expiration value from its JSON-RPC update payload. The UI blocks that ambiguous operation in JSON-RPC modes: disable the timer using your phone or temporarily use normal/native mode instead.
+- Current values for some settings are not available from the REST API. Leaving optional fields blank preserves upstream settings.
 - CLI-only operations such as phone-number changes, arbitrary group invite-link joining, group ban/unban and link reset, device renaming, and contact block/unblock are not exposed. A second CLI process could contend with the running backend's account storage. Prefer your Signal client until upstream REST support exists.
 - Account deletion, local-data deletion, and blanket identity trust are deliberately not exposed.
-- This is an administrative surface: anyone who can open its ingress page can manage the backend's Signal accounts. Do not treat the integration's sender allowlists as web UI access control.
+- Anyone who can open the UI's ingress page can manage the backend's Signal accounts. Do not treat the integration's sender allowlists as web UI access control.
 
 ## Home Assistant integration
 
@@ -59,7 +59,7 @@ On Home Assistant OS/Supervised, discovery uses the add-on's internal hostname a
 
 - `json-rpc` and `json-rpc-native` use a WebSocket connection. The add-on's `AUTO_RECEIVE` setting is ignored in these modes.
 - `normal` and `native` use polling. When integration receiving is enabled, set `AUTO_RECEIVE: false` and stop other receive sensors or helper receivers for the same account. Competing receivers can consume messages before the integration sees them.
-- For send-only `normal` or `native` deployments, keep periodic auto receive enabled as recommended upstream.
+- For send-only `normal` or `native` deployments, turn on `AUTO_RECEIVE` as recommended upstream. It is off by default because the companion integration usually receives messages itself.
 - An empty incoming sender allowlist permits no incoming message events. Group messages require both an allowed sender and an allowed group.
 - Assist has separate permissions; authorizing message events does not automatically authorize Assist commands.
 
@@ -89,7 +89,7 @@ The companion integration's sender/group allowlists control which incoming messa
 
 ### Mode
 
-This option allows you to set the MODE environment variable. This replaces the Use Native variable and adds an additional mode.
+Sets the MODE environment variable, which replaces the former Use Native variable and adds another mode.
 
 Valid options:
 
@@ -100,21 +100,25 @@ Valid options:
 
 ### Auto receive
 
-Upstream recommends periodic receiving when no other receiver is running. Disable this option when the companion integration or another client receives messages in `normal` or `native` mode. See the [upstream guidance](https://github.com/bbernhard/signal-cli-rest-api#auto-receive-schedule) for details. This option is ignored in `json-rpc` and `json-rpc-native` modes.
+Upstream recommends periodic receiving when no other receiver is running. Leave this option off when the companion integration or another client receives messages in `normal` or `native` mode. See the [upstream guidance](https://github.com/bbernhard/signal-cli-rest-api#auto-receive-schedule) for details. This option is ignored in `json-rpc` and `json-rpc-native` modes.
 
 Valid options:
 
-- `false`: Disable Auto receive
-- `true`: Enable Auto receive (default)
+- `false`: Disable Auto receive (default for new installs; existing installs keep their saved value)
+- `true`: Enable Auto receive
 
-### Default Signal Text Mode
+### Auto receive schedule
 
-Sets the default text mode for outbound messages. Only comes into play, if `text_mode` is not set for an individual message as part of the request payload.
+The cron schedule used when Auto receive is on. It takes five fields (minute, hour, day of month, month, day of week). The default `0 22 * * *` receives once a day at 22:00. Use `*/15 * * * *` to receive every 15 minutes.
+
+### Default Signal text mode
+
+Sets the default text mode for outbound messages when the request payload does not specify `text_mode` for an individual message.
 
 - `normal`: no formatting options
 - `styled`: renders `*italic*`, `**bold**`, `~strikethrough~`
 
-### Log Level
+### Log level
 
 Controls the upstream REST API log verbosity.
 
@@ -123,11 +127,11 @@ Controls the upstream REST API log verbosity.
 - `warn`: warnings and errors only
 - `error`: errors only
 
-### JSON-RPC Settings
+### JSON-RPC settings
 
 These options apply only to `json-rpc` and `json-rpc-native` modes.
 
-#### Trust New Identities
+#### Trust new identities
 
 Controls how Signal identity keys are trusted when they are first encountered.
 
@@ -135,30 +139,45 @@ Controls how Signal identity keys are trusted when they are first encountered.
 - `always`: automatically trust new or changed identities
 - `never`: do not automatically trust identities
 
-#### Ignore Downloaded Media
+#### Receive mode
 
-When enabled, the associated media type is not automatically downloaded when receiving messages. All options default to `false`.
+Controls when signal-cli fetches incoming messages from Signal's servers.
+
+- `on-start`: receive all the time (default). Messages that arrive while no websocket client is connected, for example while Home Assistant restarts, are dropped.
+- `manual`: receive only while at least one websocket client, such as the companion integration, is connected. Messages that arrive in between stay queued on Signal's servers, under Signal's normal retention rules, and are delivered when a client reconnects. Don't use `manual` with only the receive webhook below: without a websocket client, nothing is received.
+
+#### Ignore downloaded media
+
+Enable an option to skip downloading that media type when receiving messages. All options default to `false`.
 
 - Ignore attachments
 - Ignore stories
 - Ignore avatars
 - Ignore stickers
 
-### SIGNAL-CLI Command Timeout
+#### Receive webhook URL
 
-This option sets the time in seconds to wait before timing out the signal cli command. This option does not apply to `json-rpc` or `json-rpc-native` mode and will be ignored in those modes. (default: 60s)
+Optional. When set, upstream sends each received message as an HTTP POST to this URL, for example a Home Assistant [webhook trigger](https://www.home-assistant.io/docs/automation/trigger/#webhook-trigger). Leave it empty if you use the companion integration, and test receiving before you rely on both together. The URL can contain a webhook secret, so the add-on leaves it out of its debug log.
+
+### SIGNAL-CLI command timeout
+
+Sets the timeout in seconds for the signal cli command (default: 60s). The option is ignored in `json-rpc` and `json-rpc-native` modes.
+
+## Health checks and backups
+
+A Docker health check polls the REST API's `/v1/health` endpoint every minute. If the add-on's **Watchdog** switch is on, Supervisor restarts the add-on when the check keeps failing. The web UI's Overview page shows the same health check.
+
+Backups include the Signal account data in `/config`. Downloaded attachments, avatars and stickers are left out to keep backups small. Signal servers keep attachments only for a limited time, so a restored backup won't include older attachments.
 
 ## Versioning
 
-This add-on follows the versioning of the upstream container. There is very little difference between this add-on and the container found [here](https://github.com/bbernhard/signal-cli-rest-api).
-As of this writing the upstream container versioning uses the 0.xx pattern for releases. This add-on follows the same pattern, but uses 0.xx.y where y indicates a change from the upstream that is related to Home Assistant add-on specific changes.
+This add-on closely follows the [upstream container](https://github.com/bbernhard/signal-cli-rest-api) and its 0.xx release numbering. Add-on versions use 0.xx.y, where y identifies changes specific to the Home Assistant add-on.
 
-## Differences with the Upstream
+## Differences from upstream
 
-The primary difference between this add-on and the upstream is the location of persistent storage. Signal CLI data is stored in `/config` through the `SIGNAL_CLI_CONFIG_DIR` environment variable, rather than upstream's default `/home/.local/share/signal-cli`. The add-on reads its Home Assistant configuration options separately from `/data/options.json`.
-There is also a script that runs to allow for setting the above option(s).
+The main difference from upstream is the location of persistent storage. Signal CLI data is stored in `/config` through the `SIGNAL_CLI_CONFIG_DIR` environment variable, rather than upstream's default `/home/.local/share/signal-cli`. The add-on reads its Home Assistant configuration options separately from `/data/options.json`.
+A script applies these options.
 
-## Bug Reporting
+## Bug reporting
 
-Bug reports can be filed either with the [add-on repository](https://github.com/haberda/hassio_addons), or with the [upstream repository](https://github.com/bbernhard/signal-cli-rest-api).
-Please attempt to determine if your bug is related to add-on specific issues, or application issues before filing your report. Add-on specific issues should be submitted to the add-on repository, application specific issues should be filed with the upstream repository.
+Before filing a report, try to determine whether the bug comes from the add-on or the upstream application. Report add-on issues in the [add-on repository](https://github.com/haberda/hassio_addons) and application issues in the [upstream repository](https://github.com/bbernhard/signal-cli-rest-api).

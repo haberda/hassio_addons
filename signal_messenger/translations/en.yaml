@@ -19,12 +19,17 @@ configuration:
     name: Auto receive schedule
     description: >-
       Cron schedule with five fields used when Auto receive is on. The default
-      runs once a day at 22:00.
+      runs once a day at 22:00 and replaces an invalid schedule.
   SIGNAL_CLI_CMD_TIMEOUT:
     name: signal-cli command timeout
     description: >-
       Normal and native modes only. Seconds to wait for each signal-cli
       command. Set 0 to use the upstream default.
+  ATTACHMENT_RETENTION_DAYS:
+    name: Attachment retention (days)
+    description: >-
+      Permanently delete downloaded attachments older than this many days, for
+      all accounts. 0 keeps them forever.
   DEFAULT_SIGNAL_TEXT_MODE:
     name: Default text mode
     description: >-

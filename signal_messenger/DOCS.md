@@ -27,6 +27,19 @@ The rootless runtime reads Supervisor's protected `/data/options.json` during s6
 
 Advanced onboarding supports SMS/voice registration with optional CAPTCHA and PIN handling. Registration is not the same as linking a phone: it makes the backend a primary device and may replace an existing registration. Signal usually requires a CAPTCHA. The form links to [Signal's CAPTCHA page](https://signalcaptchas.org/registration/generate.html): solve it on a device that uses the same internet connection as Home Assistant, right-click **Open Signal**, copy the link address, and paste it into the form. The token expires after a few minutes. Message tools also support reactions, remote deletion, and creating/closing polls.
 
+### Removing an account
+
+Open **Account & devices**. Both steps ask you to type the account before they run.
+
+1. **Unlink account** stops the add-on from using the selected account, and the account leaves the list. If it is linked to your phone, also remove the device on the phone under Settings → Linked devices, because only the phone can take it off its list. If the number was registered in the add-on instead, nobody can message it on Signal until you register it again.
+2. **Delete local data** permanently deletes the account's keys, contacts, and groups from `/config`. To use the account again, link or register it again. If you removed the device on your phone first and the deletion is refused, set **Delete even if still registered** to Yes.
+
+Attachments the account received stay in `/config/attachments`, which all accounts share. Delete them by hand or set [Attachment retention](#attachment-retention).
+
+Neither step deletes your Signal account. Check the number before deleting: signal-cli also reports success for a number it has no data for. Notifications and automations that use the removed account will fail, so update the companion integration as well.
+
+### Confirmations and logging
+
 Every mutation requires review and confirmation. Failed or timed-out requests are never automatically retried because the operation may already have succeeded. Check Signal or refresh backend state before repeating one. Sensitive values and messages are not saved in browser storage or UI request logs. Upstream logging is separate; avoid debug logging when handling sensitive data.
 
 ### Scope and upstream limitations
@@ -37,7 +50,7 @@ The UI manages Signal state through `http://127.0.0.1:8080`; it does not launch 
 - Upstream omits a zero group-expiration value from its JSON-RPC update payload. The UI blocks that ambiguous operation in JSON-RPC modes: disable the timer using your phone or temporarily use normal/native mode instead.
 - Current values for some settings are not available from the REST API. Leaving optional fields blank preserves upstream settings.
 - CLI-only operations such as phone-number changes, arbitrary group invite-link joining, group ban/unban and link reset, device renaming, and contact block/unblock are not exposed. A second CLI process could contend with the running backend's account storage. Prefer your Signal client until upstream REST support exists.
-- Account deletion, local-data deletion, and blanket identity trust are deliberately not exposed.
+- Deleting the Signal account itself and blanket identity trust are deliberately not exposed.
 - Anyone who can open the UI's ingress page can manage the backend's Signal accounts. Do not treat the integration's sender allowlists as web UI access control.
 
 ## Home Assistant integration
@@ -109,7 +122,7 @@ Valid options:
 
 ### Auto receive schedule
 
-The cron schedule used when Auto receive is on. It takes five fields (minute, hour, day of month, month, day of week). The default `0 22 * * *` receives once a day at 22:00. Use `*/15 * * * *` to receive every 15 minutes.
+The cron schedule used when Auto receive is on. It takes five fields (minute, hour, day of month, month, day of week). The default `0 22 * * *` receives once a day at 22:00. Use `*/15 * * * *` to receive every 15 minutes. Weekdays run from 0 (Sunday) to 6, or use names such as `mon`. If the schedule is invalid, the add-on logs an error and uses the default.
 
 ### Default Signal text mode
 
@@ -163,9 +176,21 @@ Optional. When set, upstream sends each received message as an HTTP POST to this
 
 Sets the timeout in seconds for the signal cli command (default: 60s). The option is ignored in `json-rpc` and `json-rpc-native` modes.
 
+### Attachment retention
+
+`ATTACHMENT_RETENTION_DAYS` permanently deletes downloaded attachments once they are older than the number of days you set. The default, `0`, keeps them forever. The cleanup runs in every mode, when the add-on starts and then once a day.
+
+The age counts from when the add-on downloaded the file. All accounts share the `/config/attachments` folder, so the limit applies to all of them. Account data, avatars, and stickers are not deleted. Backups leave attachments out, so you can't restore a deleted file from one. If an automation opens attachments later, choose a limit that leaves it enough time. 30 days is a reasonable start.
+
+The log shows how many files were deleted and how much space that freed, without file names.
+
 ## Health checks and backups
 
-A Docker health check polls the REST API's `/v1/health` endpoint every minute. If the add-on's **Watchdog** switch is on, Supervisor restarts the add-on when the check keeps failing. The web UI's Overview page shows the same health check.
+A Docker health check polls the REST API's `/v1/health` endpoint every minute. That endpoint only shows that the REST API process is running. In `json-rpc` and `json-rpc-native` modes, the check also requests the account list every five minutes and fails if signal-cli doesn't answer within 10 seconds. After a failure it asks again every minute.
+
+After three failures in a row, Docker marks the add-on unhealthy. If the add-on's **Watchdog** switch is on, Supervisor then restarts it. A hung signal-cli can take about 10 minutes to trigger a restart. In `normal` and `native` modes, the check covers only the REST API, because every request starts signal-cli again.
+
+The web UI's Overview page shows only the `/v1/health` result.
 
 Backups include the Signal account data in `/config`. Downloaded attachments, avatars and stickers are left out to keep backups small. Signal servers keep attachments only for a limited time, so a restored backup won't include older attachments.
 

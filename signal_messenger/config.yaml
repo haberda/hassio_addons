@@ -1,6 +1,6 @@
 name: Signal Messenger
 url: https://github.com/haberda/signal-addon
-version: 0.102.0
+version: 0.102.1
 slug: signal_messenger
 arch:
 - aarch64
@@ -20,6 +20,7 @@ options:
   AUTO_RECEIVE: false
   AUTO_RECEIVE_SCHEDULE: 0 22 * * *
   SIGNAL_CLI_CMD_TIMEOUT: 60
+  ATTACHMENT_RETENTION_DAYS: 0
   DEFAULT_SIGNAL_TEXT_MODE: normal
   LOG_LEVEL: info
   JSON_RPC_TRUST_NEW_IDENTITIES: on-first-use
@@ -36,6 +37,7 @@ schema:
   AUTO_RECEIVE: bool
   AUTO_RECEIVE_SCHEDULE: match(^\S+( \S+){4}$)
   SIGNAL_CLI_CMD_TIMEOUT: int
+  ATTACHMENT_RETENTION_DAYS: int(0,3650)
   DEFAULT_SIGNAL_TEXT_MODE: list(normal|styled)
   LOG_LEVEL: list(debug|info|warn|error)
   JSON_RPC_TRUST_NEW_IDENTITIES: list(on-first-use|always|never)
